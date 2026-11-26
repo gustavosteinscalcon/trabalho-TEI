@@ -5,59 +5,36 @@ import { parseLocalDate } from '../utils/date';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
+    shouldShowBanner: true, shouldShowList: true,
+    shouldPlaySound: true, shouldSetBadge: false,
   }),
 });
 
-export async function configureNotifications(): Promise<void> {
+export async function configureNotifications() {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('agenda-default', {
-      name: 'Alertas com som',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      sound: 'default',
-    });
-    await Notifications.setNotificationChannelAsync('agenda-silent', {
-      name: 'Alertas silenciosos',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0],
-      sound: null,
+      name: 'Agenda', importance: Notifications.AndroidImportance.HIGH,
     });
   }
 }
 
-export async function cancelRecordNotification(record: AgendaRecord): Promise<void> {
+export async function cancelRecordNotification(record: AgendaRecord) {
   if (record.notificationId) {
-    await Notifications.cancelScheduledNotificationAsync(record.notificationId).catch(() => undefined);
+    await Notifications.cancelScheduledNotificationAsync(record.notificationId);
   }
 }
 
 export async function scheduleRecordNotification(record: AgendaRecord): Promise<string | undefined> {
-  if (!record.alertEnabled) return undefined;
-
   const date = parseLocalDate(record.date, record.time);
-  if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) return undefined;
-
+  if (!record.alertEnabled || !Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) return;
   const current = await Notifications.getPermissionsAsync();
   const permission = current.granted ? current : await Notifications.requestPermissionsAsync();
-  const authorized = permission.granted ||
-    permission.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
-  if (!authorized) return undefined;
-
+  if (!permission.granted && permission.ios?.status !== Notifications.IosAuthorizationStatus.PROVISIONAL) return;
   return Notifications.scheduleNotificationAsync({
-    content: {
-      title: record.title,
-      body: record.description || `Está na hora do seu ${record.type.toLowerCase()}.`,
-      sound: record.sound === 'none' ? false : 'default',
-      data: { recordId: record.id },
-    },
+    content: { title: record.title, body: record.description || 'Está na hora!', sound: 'default' },
     trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DATE,
-      date,
-      ...(Platform.OS === 'android' ? { channelId: record.sound === 'none' ? 'agenda-silent' : 'agenda-default' } : {}),
+      type: Notifications.SchedulableTriggerInputTypes.DATE, date,
+      ...(Platform.OS === 'android' ? { channelId: 'agenda-default' } : {}),
     },
   });
 }
