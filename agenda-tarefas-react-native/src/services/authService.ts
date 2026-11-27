@@ -4,6 +4,7 @@
 import * as Crypto from 'expo-crypto';
 // SecureStore usa armazenamento protegido do dispositivo para informações de autenticação.
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { UserProfile } from '../types';
 import { readDatabase, updateDatabase } from './database';
 
@@ -11,6 +12,16 @@ import { readDatabase, updateDatabase } from './database';
 const SESSION_KEY = 'agenda-session-user-id';
 // Gera uma chave exclusiva para cada usuário. Ex.: agenda-password-hash-123. A expressão entre ${} insere o ID na string.
 const passwordKey = (userId: string) => `agenda-password-hash-${userId}`;
+
+// Evita tentar gravar credenciais em uma plataforma sem armazenamento seguro.
+async function ensureSecureStore() {
+  if (Platform.OS === 'web') {
+    throw new Error('A autenticação não está disponível no navegador. Abra o aplicativo no Android ou iOS.');
+  }
+  if (!(await SecureStore.isAvailableAsync())) {
+    throw new Error('O armazenamento seguro não está disponível. Verifique a instalação do Expo SecureStore.');
+  }
+}
 
 // Calcula SHA-256 da combinação salt:senha. O hash é unidirecional, não uma senha criptografada reversível. O salt aleatório faz senhas iguais normalmente gerarem hashes diferentes. SHA-256 simples é demonstrativo; produção requer um algoritmo próprio para senhas, como Argon2id.
 async function hashPassword(salt: string, password: string): Promise<string> {
@@ -41,6 +52,9 @@ export async function registerUser(
   if (password.length < 6) {
     throw new Error('A senha deve possuir pelo menos 6 caracteres.');
   }
+
+  // Confirma a disponibilidade antes de criar o perfil e gravar o hash.
+  await ensureSecureStore();
 
   // Recupera todos os perfis. some retorna true se algum usuário tiver o mesmo e-mail normalizado.
   const existing = await readDatabase();
@@ -75,6 +89,7 @@ export async function registerUser(
 export async function loginUser(email: string, password: string): Promise<UserProfile> {
   const cleanEmail = email.trim().toLowerCase();
   if (!cleanEmail || !password) throw new Error('Informe e-mail e senha.');
+  await ensureSecureStore();
 
   // Lê os perfis persistidos; no login procura pelo e-mail, na recuperação da sessão procura pelo ID.
   const database = await readDatabase();
@@ -100,6 +115,9 @@ export async function loginUser(email: string, password: string): Promise<UserPr
 
 // Executada ao abrir o aplicativo. Recupera a sessão sem precisar solicitar a senha novamente.
 export async function getCurrentUser(): Promise<UserProfile | null> {
+  // No navegador não existe sessão protegida para recuperar.
+  if (Platform.OS === 'web') return null;
+  await ensureSecureStore();
   // Busca o ID persistido no SecureStore. Sem ID, retorna null (não autenticado).
   const userId = await SecureStore.getItemAsync(SESSION_KEY);
   if (!userId) return null;

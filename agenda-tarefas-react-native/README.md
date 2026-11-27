@@ -12,7 +12,7 @@ npx expo install --fix
 npx expo start
 ```
 
-Abra em aparelho ou emulador compatível. Para verificar tipos: `npm run typecheck`.
+Abra em aparelho ou emulador Android/iOS compatível. O navegador não oferece suporte ao Expo SecureStore; cadastro e login exigem a versão móvel. Se houver incompatibilidade de dependências, execute `npx expo install --fix` e reinicie com `npx expo start --clear`. Para verificar tipos: `npm run typecheck`.
 
 ## Estrutura
 
